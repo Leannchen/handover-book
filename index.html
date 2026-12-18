@@ -216,11 +216,14 @@ function localStore(){
   s.actions=s.actions||{};s.records=s.records||{};
   const w=()=>{try{localStorage.setItem(LS,JSON.stringify(s))}catch(e){}};
   const emit=()=>{actions=Object.values(s.actions);records=Object.values(s.records);loaded=true;render()};
-  const seeded=Object.keys(s.actions).length||s.seeded;
-  if(seeded)setTimeout(emit,0);
-  else fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
-    if(d&&d.actions){s.actions={...d.actions,...s.actions};s.records={...(d.records||{}),...s.records};s.seeded=d.version||1;w()}
-  }).catch(()=>{}).finally(emit);
+  /* data.json 每一筆帶 v（第幾版加入）；這台裝置只補上比它看過的版本更新的書，不會把自己刪掉的再加回來 */
+  const had=s.seeded||(Object.keys(s.actions).length?1:0);
+  if(had)setTimeout(emit,0);
+  fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+    if(!d||!d.actions||(d.version||1)<=had)return;
+    const fresh=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>(x.v||1)>had));
+    s.actions={...fresh(d.actions),...s.actions};s.records={...fresh(d.records),...s.records};s.seeded=d.version||1;w();emit();
+  }).catch(()=>{}).finally(()=>{if(!had)emit()});
   return{
     saveAct(id,f){s.actions[id]={...s.actions[id],...f};w()},
     addAct(a){s.actions[a.id]=a;w();emit()},
